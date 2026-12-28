@@ -16,7 +16,7 @@ IPv4 prefixes can be shortened, missing parts are 0: `10/8` is `10.0.0.0/8` and 
 
 The prefix length has to follow the address directly. Lines like `10.0.0.0 /8`, `10.0.0.0 255.0.0.0` or `fe80::1%eth0/64` are skipped with a message, even without `-v`.
 
-Only the first address or prefix of a line is used. Anything else behind it, like the end of a range, is ignored and `-v` complains about it. Empty lines and comments starting with `#` are fine, also behind a prefix.
+Only the first address or prefix of a line is used. Anything else behind it, like the end of a range, is ignored and `-v` complains about it. Leading spaces and tabs, empty lines and comments starting with `#` (also behind a prefix) are fine.
 
 
 INSTALLATION

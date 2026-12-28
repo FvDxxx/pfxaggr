@@ -30,8 +30,8 @@ Lines like \f[C]10.0.0.0 /8\f[R], \f[C]10.0.0.0 255.0.0.0\f[R] or
 Only the first address or prefix of a line is used.
 Anything else behind it, like the end of a range, is ignored and
 \f[C]-v\f[R] complains about it.
-Empty lines and comments starting with \f[C]#\f[R] are fine, also behind
-a prefix.
+Leading spaces and tabs, empty lines and comments starting with
+\f[C]#\f[R] (also behind a prefix) are fine.
 .SS INSTALLATION
 .PP
 make

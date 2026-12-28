@@ -143,6 +143,10 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 		return 0;
 	}
 	str = strdup(strarg);
+	if (!str) {
+		fprintf(stderr, "pfx_str2addr: Malloc failure!\n");
+		exit(2);
+	}
 	sptr = str;
 	while (*sptr && *sptr != '.' && *sptr != ':' && ((*sptr>='0'&&*sptr<='9') || (*sptr>='a'&&*sptr<='f') || (*sptr>='A'&&*sptr<='F'))) {
 		sptr++;

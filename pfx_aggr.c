@@ -54,10 +54,12 @@ static void iter3(pfx_ipaddr_t net, unsigned char mask, unsigned char from, unsi
 	*((unsigned long *)calldata) += 1;
 }
 
-#define STRINGSIZE 160
 int main(int argc, char *argv[]) {
 	// not nice, it's just a hack for testing
-	char s[STRINGSIZE];
+	char *line = NULL;
+	size_t linesize = 0;
+	ssize_t len;
+	char *s;
 	//char *sptr;
 	unsigned long pfx_count;
 	int aggrmode;
@@ -114,18 +116,13 @@ int main(int argc, char *argv[]) {
 	}
 	
 	
-	while (fgets(s, STRINGSIZE, stdin)) {
+	while ((len = getline(&line, &linesize, stdin)) != -1) {
 		pfx_ipaddr_t newaddr, newnet;
 		unsigned char mask;
 		int ok;
 
-		if (strlen(s) == STRINGSIZE-1 && s[STRINGSIZE-2] != '\n') {
-			// line longer than our buffer: skip the rest, don't parse it as another line
-			int c;
-			while ((c = getchar()) != EOF && c != '\n');
-		}
-		i = strspn(s, " \t\r\n");
-		if (!s[i] || s[i] == '#') {
+		s = line + strspn(line, " \t\r\n");
+		if (s == line+len || *s == '#') {
 			// empty line or comment
 			continue;
 		}
@@ -157,6 +154,12 @@ int main(int argc, char *argv[]) {
 		}
 		pfx_tree_insert(tree, newnet, mask);
 	}
+	if (!feof(stdin)) {
+		// read error or not enough memory for a really long line - don't let someone use an incomplete list
+		perror("Error reading input");
+		exit(2);
+	}
+	free(line);
 	
 	if (commentmode) {
 		pfx_count = 0;
