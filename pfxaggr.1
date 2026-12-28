@@ -20,6 +20,12 @@ Without a prefix length all four parts are needed and \f[C]/32\f[R] is
 assumed.
 Leading zeros are ignored, numbers are never octal:
 \f[C]192.168.001.010\f[R] is \f[C]192.168.1.10\f[R].
+That\[aq]s also true for \f[C]::ffff:192.168.001.010\f[R].
+.PP
+The prefix length has to follow the address directly.
+Lines like \f[C]10.0.0.0 /8\f[R], \f[C]10.0.0.0 255.0.0.0\f[R] or
+\f[C]fe80::1%eth0/64\f[R] are skipped with a message, even without
+\f[C]-v\f[R].
 .SS INSTALLATION
 .PP
 make
