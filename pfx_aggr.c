@@ -117,13 +117,20 @@ int main(int argc, char *argv[]) {
 	while (fgets(s, STRINGSIZE, stdin)) {
 		pfx_ipaddr_t newaddr, newnet;
 		unsigned char mask;
+		int ok;
 
 		if (strlen(s) == STRINGSIZE-1 && s[STRINGSIZE-2] != '\n') {
 			// line longer than our buffer: skip the rest, don't parse it as another line
 			int c;
 			while ((c = getchar()) != EOF && c != '\n');
 		}
-		if (!pfx_str2addr(&newaddr, &mask, s)) {
+		ok = pfx_str2addr(&newaddr, &mask, s);
+		if (ok<0) {
+			// most likely meant as a prefix, so don't skip it silently
+			fprintf(stderr, "Line skipped, prefix length has to follow the address directly: %.*s\n", (int)strcspn(s, "\r\n"), s);
+			continue;
+		}
+		if (!ok) {
 			if (verbosemode>=1) {
 				fprintf(stderr, "Error converting str to addr %s\n", s);
 			}

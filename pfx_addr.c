@@ -7,6 +7,7 @@
 #include <arpa/inet.h>
 #include <stdlib.h>
 #include<string.h>
+#include <ctype.h>
 
 void pfx_addr2str(pfx_ipaddr_t addr, char* str, ssize_t strlen) {
 	if (addr.addrtype == v4) {
@@ -92,10 +93,45 @@ static int pfx_parsev4(const char *s, pfx_v4addr_t *v4addr) {
 	return 0; // more than 4 parts
 }
 
+// there's no prefix length directly behind the address, so what about the rest of the line?
+//  1: single address     10.0.0.1  "10.0.0.1 comment"  10.0.0.1;  fe80::1%eth0
+//  0: not an address     10.5  "42 prefixes"  10.0.0.1abc
+// -1: there is a prefix length, but not where it should be
+//                        "10.0.0.0 /8"  "10.0.0.0 255.0.0.0"  fe80::1%eth0/64  2001:db8::12g4/64
+static int pfx_checkrest(char *rest, int complete) {
+	pfx_v4addr_t netmask;
+
+	if (isspace((unsigned char)*rest)) {
+		while (isspace((unsigned char)*rest)) {
+			rest++;
+		}
+		if (*rest == '/') {
+			rest++;
+			rest += strspn(rest, " \t");
+			return (isdigit((unsigned char)*rest) ? -1 : complete); // "10.0.0.1 // comment" is ok
+		}
+		rest[strcspn(rest, " \t\r\n")] = 0;
+		if (pfx_parsev4(rest, &netmask)==4 && !(~netmask & (~netmask+1))) {
+			return -1;
+		}
+		return complete;
+	}
+	if (!complete) {
+		return 0;
+	}
+	// "10.0.0.1," or "10.0.0.1:80" is ok, but have a closer look at letters, % and non-ascii (e.g. a no-break space)
+	if ((*rest == '%' || !ispunct((unsigned char)*rest)) && rest[strcspn(rest, "/ \t\r\n")] == '/') {
+		return -1;
+	}
+	return !isalnum((unsigned char)*rest);
+}
+
+// returns 1 if ok, 0 if it's not a prefix and -1 if the prefix length doesn't follow the address directly
 int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 	char *sptr;
 	char *str;
 	int retval;
+	int complete = 1;
 	char savedchar;
 	
 	if (!strarg) {
@@ -172,10 +208,14 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 		// 10/8 is ok, but without a prefix length we want to see all 4 parts;
 		// just 10 or 10.5 might be anything
 		parts = pfx_parsev4(str, &(addr->addr.v4));
-		retval = (parts==4 || (parts && savedchar=='/'));
+		retval = (parts>0);
+		complete = (parts==4);
 		addr->addrtype = v4;
 	}
 	*sptr = savedchar;
+	if (retval && savedchar!='/') {
+		retval = pfx_checkrest(sptr, complete);
+	}
 	free(str);
 	return retval;
 }
