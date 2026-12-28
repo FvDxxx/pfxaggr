@@ -118,6 +118,11 @@ int main(int argc, char *argv[]) {
 		pfx_ipaddr_t newaddr, newnet;
 		unsigned char mask;
 
+		if (strlen(s) == STRINGSIZE-1 && s[STRINGSIZE-2] != '\n') {
+			// line longer than our buffer: skip the rest, don't parse it as another line
+			int c;
+			while ((c = getchar()) != EOF && c != '\n');
+		}
 		if (!pfx_str2addr(&newaddr, &mask, s)) {
 			if (verbosemode>=1) {
 				fprintf(stderr, "Error converting str to addr %s\n", s);
@@ -224,5 +229,10 @@ int main(int argc, char *argv[]) {
 		break;
 	}
 	pfx_tree_destroy(tree);
+	if (fflush(stdout) || ferror(stdout)) {
+		// don't let someone use an incomplete list
+		perror("Error writing output");
+		exit(2);
+	}
 	exit(0);
 }
