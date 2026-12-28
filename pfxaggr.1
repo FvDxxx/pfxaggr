@@ -26,6 +26,12 @@ The prefix length has to follow the address directly.
 Lines like \f[C]10.0.0.0 /8\f[R], \f[C]10.0.0.0 255.0.0.0\f[R] or
 \f[C]fe80::1%eth0/64\f[R] are skipped with a message, even without
 \f[C]-v\f[R].
+.PP
+Only the first address or prefix of a line is used.
+Anything else behind it, like the end of a range, is ignored and
+\f[C]-v\f[R] complains about it.
+Empty lines and comments starting with \f[C]#\f[R] are fine, also behind
+a prefix.
 .SS INSTALLATION
 .PP
 make

@@ -16,6 +16,8 @@ IPv4 prefixes can be shortened, missing parts are 0: `10/8` is `10.0.0.0/8` and 
 
 The prefix length has to follow the address directly. Lines like `10.0.0.0 /8`, `10.0.0.0 255.0.0.0` or `fe80::1%eth0/64` are skipped with a message, even without `-v`.
 
+Only the first address or prefix of a line is used. Anything else behind it, like the end of a range, is ignored and `-v` complains about it. Empty lines and comments starting with `#` are fine, also behind a prefix.
+
 
 INSTALLATION
 ------------
@@ -93,7 +95,7 @@ What do the different modes do? Let's take as example the following input:
 192.0.2.0/29
 ```
 
-`-v` complains about non-parsable input, `-v -v` also complains about unaligned input.
+`-v` complains about non-parsable input and garbage behind a prefix, `-v -v` also complains about unaligned input.
 
 `-h` gives a short help.
 
