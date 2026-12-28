@@ -508,7 +508,8 @@ fprintf(stderr, "\n");
 			cm.addrtype = v4;
 			cm.addr.v4 = 0;
 			
-			if (tree->am.addr.v4) {
+			// pfx_v4bits[0]==0, so a used /0 root has am==0 - don't skip it
+			if (tree->am.addr.v4 || (tree->flags&PFXNODE_USED)) {
 			
 				cm.addrtype = v4;
 				cm.addr.v4 = pfx_v4bits[tree->mask].addr.v4;
