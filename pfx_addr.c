@@ -130,7 +130,8 @@ static int pfx_checkrest(char *rest, int complete) {
 	return !isalnum((unsigned char)*rest);
 }
 
-// returns 1 if ok, 0 if it's not a prefix and -1 if the prefix length doesn't follow the address directly
+// returns 1 if ok, 2 if ok, but there's something else behind it (other than whitespace or a # comment),
+// 0 if it's not a prefix and -1 if the prefix length doesn't follow the address directly
 int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 	char *sptr;
 	char *str;
@@ -219,6 +220,18 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 	*sptr = savedchar;
 	if (retval && savedchar!='/') {
 		retval = pfx_checkrest(sptr, complete);
+	}
+	if (retval > 0) {
+		if (savedchar=='/') {
+			sptr++;
+			sptr += strspn(sptr, "0123456789");
+		}
+		while (isspace((unsigned char)*sptr)) {
+			sptr++;
+		}
+		if (*sptr && *sptr != '#') {
+			retval = 2;
+		}
 	}
 	free(str);
 	return retval;
