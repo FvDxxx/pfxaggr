@@ -18,7 +18,7 @@ void pfx_addr2str(pfx_ipaddr_t addr, char* str, ssize_t strlen) {
 	} else {
 		struct sockaddr_in6 sa;
 
-		if ( (addr.addr.v6.h == 0) && ((addr.addr.v6.l & 0xffff00000000U) == 0xffff00000000U) ) {
+		if ( (addr.addr.v6.h == 0) && ((addr.addr.v6.l >> 32) == 0xffffU) ) { // only ::ffff:0:0/96
 			snprintf(str, strlen, "::ffff:%llx:%llx", 
 				(unsigned long long)(addr.addr.v6.l&0xffff0000U)>>16,
 				(unsigned long long)(addr.addr.v6.l&0xffffU));
@@ -45,6 +45,22 @@ void pfx_addr2str(pfx_ipaddr_t addr, char* str, ssize_t strlen) {
 }
 
 
+// parse the prefix length behind '/': must start with a digit and be <= maxmask
+// (trailing junk after the digits is still tolerated, e.g. "192.0.2.7/31 (unaligned)")
+static int pfx_parsemask(const char *s, long maxmask, unsigned char *mask) {
+	long m;
+
+	if (*s < '0' || *s > '9') {
+		return 0;
+	}
+	m = strtol(s, NULL, 10);
+	if (m > maxmask) {
+		return 0;
+	}
+	*mask = (unsigned char) m;
+	return 1;
+}
+
 int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 	char *sptr;
 	char *str;
@@ -68,9 +84,9 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 		}
 		if (*sptr!='/') {
 			*mask = 128;
-		} else {
-			// should we check on sanity here? 0<=mask<=128?
-			*mask = atoi(sptr+1);
+		} else if (!pfx_parsemask(sptr+1, 128, mask)) {
+			free(str);
+			return 0;
 		}
 		savedchar = *sptr;
 		*sptr = 0;
@@ -104,9 +120,9 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 		}
 		if (*sptr!='/') {
 			*mask = 32;
-		} else {
-			// should we check on sanity here? 0<=mask<=32?
-			*mask = atoi(sptr+1);
+		} else if (!pfx_parsemask(sptr+1, 32, mask)) {
+			free(str);
+			return 0;
 		}
 		savedchar = *sptr;
 		*sptr = 0;
@@ -115,11 +131,7 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 //fprintf(stderr, "calling inet_aton with %s\n", str);
 		retval = inet_aton(str, &(sa.sin_addr));
 		addr->addrtype = v4;
-		addr->addr.v4  = 
-			(((unsigned char*) &(sa.sin_addr))[0]<<24) +
-			(((unsigned char*) &(sa.sin_addr))[1]<<16) +
-			(((unsigned char*) &(sa.sin_addr))[2]<<8) +
-			(((unsigned char*) &(sa.sin_addr))[3]<<0); 
+		addr->addr.v4  = ntohl(sa.sin_addr.s_addr); // (byte<<24 overflowed int for bytes >= 128)
 	}
 	*sptr = savedchar;
 	free(str);

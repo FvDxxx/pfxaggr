@@ -30,4 +30,4 @@ install-all: pfxaggr pfxaggr.1
 	cp pfxaggr ${BINPREFIX}
 	chmod 755 ${BINPREFIX}/pfxaggr
 	cp pfxaggr.1 ${MANPREFIX}
-	chmod 644 ${MANPREFIX/pfxaggr}.1
+	chmod 644 ${MANPREFIX}/pfxaggr.1
