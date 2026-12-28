@@ -54,10 +54,12 @@ static void iter3(pfx_ipaddr_t net, unsigned char mask, unsigned char from, unsi
 	*((unsigned long *)calldata) += 1;
 }
 
-#define STRINGSIZE 160
 int main(int argc, char *argv[]) {
 	// not nice, it's just a hack for testing
-	char s[STRINGSIZE];
+	char *line = NULL;
+	size_t linesize = 0;
+	ssize_t len;
+	char *s;
 	//char *sptr;
 	unsigned long pfx_count;
 	int aggrmode;
@@ -93,7 +95,7 @@ int main(int argc, char *argv[]) {
 		} else {
 			fprintf(stderr, "%s: [-v|-a0|-a1|-a2|-a3|-a4]\n", argv[0]);
 			fprintf(stderr, "Read prefixes (v4 or v6) from stdin and aggregated them.\n");
-			fprintf(stderr, " -v      complain on stderr about unparsable input\n");
+			fprintf(stderr, " -v      complain on stderr about unparsable input or garbage behind a prefix\n");
 			fprintf(stderr, " -v -v   not only complain, but also warn about unaligned nets\n");
 			fprintf(stderr, " -c      start output with comment on result\n");
 			fprintf(stderr, " -na     no aggregation (just parse, align, unique and sort)\n");
@@ -114,20 +116,33 @@ int main(int argc, char *argv[]) {
 	}
 	
 	
-	while (fgets(s, STRINGSIZE, stdin)) {
+	while ((len = getline(&line, &linesize, stdin)) != -1) {
 		pfx_ipaddr_t newaddr, newnet;
 		unsigned char mask;
+		int ok;
 
-		if (strlen(s) == STRINGSIZE-1 && s[STRINGSIZE-2] != '\n') {
-			// line longer than our buffer: skip the rest, don't parse it as another line
-			int c;
-			while ((c = getchar()) != EOF && c != '\n');
+		s = line + strspn(line, " \t\r\n");
+		if (s == line+len || *s == '#') {
+			// empty line or comment
+			continue;
 		}
-		if (!pfx_str2addr(&newaddr, &mask, s)) {
+		ok = pfx_str2addr(&newaddr, &mask, s);
+		if (ok<0) {
+			// most likely meant as a prefix, so don't skip it silently
+			fprintf(stderr, "Line skipped, prefix length has to follow the address directly: %.*s\n", (int)strcspn(s, "\r\n"), s);
+			continue;
+		}
+		if (!ok) {
 			if (verbosemode>=1) {
 				fprintf(stderr, "Error converting str to addr %s\n", s);
 			}
 			continue;
+		}
+		if (ok>1 && verbosemode>=1) {
+			// "1.2.3.4 4.3.2.1" or "1.2.3.4-1.2.3.10": we only care about the first one
+			char str[INET6_ADDRSTRLEN];
+			pfx_addr2str(newaddr, str, INET6_ADDRSTRLEN);
+			fprintf(stderr, "Only %s/%d used, rest of the line ignored: %.*s\n", str, mask, (int)strcspn(s, "\r\n"), s);
 		}
 		if (!pfx_masknet(newaddr, mask, &newnet)) {
 			char str1[INET6_ADDRSTRLEN], str2[INET6_ADDRSTRLEN];
@@ -139,6 +154,12 @@ int main(int argc, char *argv[]) {
 		}
 		pfx_tree_insert(tree, newnet, mask);
 	}
+	if (!feof(stdin)) {
+		// read error or not enough memory for a really long line - don't let someone use an incomplete list
+		perror("Error reading input");
+		exit(2);
+	}
+	free(line);
 	
 	if (commentmode) {
 		pfx_count = 0;

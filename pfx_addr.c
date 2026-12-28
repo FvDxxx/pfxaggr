@@ -7,6 +7,7 @@
 #include <arpa/inet.h>
 #include <stdlib.h>
 #include<string.h>
+#include <ctype.h>
 
 void pfx_addr2str(pfx_ipaddr_t addr, char* str, ssize_t strlen) {
 	if (addr.addrtype == v4) {
@@ -46,15 +47,19 @@ void pfx_addr2str(pfx_ipaddr_t addr, char* str, ssize_t strlen) {
 
 
 // parse the prefix length behind '/': must start with a digit and be <= maxmask
-// (trailing junk after the digits is still tolerated, e.g. "192.0.2.7/31 (unaligned)")
+// it has to end there: /1o isn't /1 and /0.0.0.255 isn't /0, but "192.0.2.7/31 (unaligned)" or "10.0.0.0/8," is ok
 static int pfx_parsemask(const char *s, long maxmask, unsigned char *mask) {
+	char *end;
 	long m;
 
 	if (*s < '0' || *s > '9') {
 		return 0;
 	}
-	m = strtol(s, NULL, 10);
+	m = strtol(s, &end, 10);
 	if (m > maxmask) {
+		return 0;
+	}
+	if (isalnum((unsigned char)*end) || (*end == '.' && isdigit((unsigned char)end[1]))) {
 		return 0;
 	}
 	*mask = (unsigned char) m;
@@ -92,16 +97,56 @@ static int pfx_parsev4(const char *s, pfx_v4addr_t *v4addr) {
 	return 0; // more than 4 parts
 }
 
+// there's no prefix length directly behind the address, so what about the rest of the line?
+//  1: single address     10.0.0.1  "10.0.0.1 comment"  10.0.0.1;  fe80::1%eth0
+//  0: not an address     10.5  "42 prefixes"  10.0.0.1abc
+// -1: there is a prefix length, but not where it should be
+//                        "10.0.0.0 /8"  "10.0.0.0 255.0.0.0"  fe80::1%eth0/64  2001:db8::12g4/64
+static int pfx_checkrest(char *rest, int complete) {
+	pfx_v4addr_t netmask;
+
+	if (isspace((unsigned char)*rest)) {
+		while (isspace((unsigned char)*rest)) {
+			rest++;
+		}
+		if (*rest == '/') {
+			rest++;
+			rest += strspn(rest, " \t");
+			return (isdigit((unsigned char)*rest) ? -1 : complete); // "10.0.0.1 // comment" is ok
+		}
+		rest[strcspn(rest, " \t\r\n")] = 0;
+		if (pfx_parsev4(rest, &netmask)==4 && !(~netmask & (~netmask+1))) {
+			return -1;
+		}
+		return complete;
+	}
+	if (!complete) {
+		return 0;
+	}
+	// "10.0.0.1," or "10.0.0.1:80" is ok, but have a closer look at letters, % and non-ascii (e.g. a no-break space)
+	if ((*rest == '%' || !ispunct((unsigned char)*rest)) && rest[strcspn(rest, "/ \t\r\n")] == '/') {
+		return -1;
+	}
+	return !isalnum((unsigned char)*rest);
+}
+
+// returns 1 if ok, 2 if ok, but there's something else behind it (other than whitespace or a # comment),
+// 0 if it's not a prefix and -1 if the prefix length doesn't follow the address directly
 int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 	char *sptr;
 	char *str;
 	int retval;
+	int complete = 1;
 	char savedchar;
 	
 	if (!strarg) {
 		return 0;
 	}
 	str = strdup(strarg);
+	if (!str) {
+		fprintf(stderr, "pfx_str2addr: Malloc failure!\n");
+		exit(2);
+	}
 	sptr = str;
 	while (*sptr && *sptr != '.' && *sptr != ':' && ((*sptr>='0'&&*sptr<='9') || (*sptr>='a'&&*sptr<='f') || (*sptr>='A'&&*sptr<='F'))) {
 		sptr++;
@@ -109,6 +154,8 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 	if (*sptr==':') { // seeing a : we consider this as an IPv6 address in any case
 		// cut of temporary "junk" at the end
 		struct sockaddr_in6 sa;
+		pfx_v4addr_t v4part = 0;
+		char *v4str;
 
 		while (*sptr && (*sptr == ':' || *sptr == '.' || (*sptr>='0'&&*sptr<='9') || (*sptr>='a'&&*sptr<='f') || (*sptr>='A'&&*sptr<='F'))) {
 			sptr++;
@@ -121,6 +168,15 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 		}
 		savedchar = *sptr;
 		*sptr = 0;
+		// an IPv4 address at the end (::ffff:192.0.2.1) is up to us, inet_pton might not like leading zeros
+		v4str = strrchr(str, ':')+1;
+		if (strchr(v4str, '.')) {
+			if (pfx_parsev4(v4str, &v4part) != 4) {
+				free(str);
+				return 0;
+			}
+			memcpy(v4str, "0:0", 4); // fits, 4 parts are longer
+		}
 //fprintf(stderr, "calling inet_pton with %s\n", str);
 		retval = inet_pton(AF_INET6, str, &(sa.sin6_addr));
 		addr->addrtype  = v6;
@@ -141,7 +197,8 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 			(( (unsigned long long)(sa.sin6_addr.s6_addr[12])) <<24) +
 			(( (unsigned long long)(sa.sin6_addr.s6_addr[13])) <<16) +
 			(( (unsigned long long)(sa.sin6_addr.s6_addr[14])) <<8 ) +
-			(( (unsigned long long)(sa.sin6_addr.s6_addr[15])) <<0);
+			(( (unsigned long long)(sa.sin6_addr.s6_addr[15])) <<0) +
+			v4part;
 	} else { 
 		// either it's just a number or we've seen the end or a dot ... IPv4 ...
 		// ok, we do not allow by this octal or hex stype IPv4 address presentation
@@ -160,10 +217,26 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 		// 10/8 is ok, but without a prefix length we want to see all 4 parts;
 		// just 10 or 10.5 might be anything
 		parts = pfx_parsev4(str, &(addr->addr.v4));
-		retval = (parts==4 || (parts && savedchar=='/'));
+		retval = (parts>0);
+		complete = (parts==4);
 		addr->addrtype = v4;
 	}
 	*sptr = savedchar;
+	if (retval && savedchar!='/') {
+		retval = pfx_checkrest(sptr, complete);
+	}
+	if (retval > 0) {
+		if (savedchar=='/') {
+			sptr++;
+			sptr += strspn(sptr, "0123456789");
+		}
+		while (isspace((unsigned char)*sptr)) {
+			sptr++;
+		}
+		if (*sptr && *sptr != '#') {
+			retval = 2;
+		}
+	}
 	free(str);
 	return retval;
 }
