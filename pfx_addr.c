@@ -47,15 +47,19 @@ void pfx_addr2str(pfx_ipaddr_t addr, char* str, ssize_t strlen) {
 
 
 // parse the prefix length behind '/': must start with a digit and be <= maxmask
-// (trailing junk after the digits is still tolerated, e.g. "192.0.2.7/31 (unaligned)")
+// it has to end there: /1o isn't /1 and /0.0.0.255 isn't /0, but "192.0.2.7/31 (unaligned)" or "10.0.0.0/8," is ok
 static int pfx_parsemask(const char *s, long maxmask, unsigned char *mask) {
+	char *end;
 	long m;
 
 	if (*s < '0' || *s > '9') {
 		return 0;
 	}
-	m = strtol(s, NULL, 10);
+	m = strtol(s, &end, 10);
 	if (m > maxmask) {
+		return 0;
+	}
+	if (isalnum((unsigned char)*end) || (*end == '.' && isdigit((unsigned char)end[1]))) {
 		return 0;
 	}
 	*mask = (unsigned char) m;
