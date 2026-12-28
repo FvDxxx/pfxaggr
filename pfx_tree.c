@@ -323,6 +323,8 @@ static void pfx_tree_aggr4(pfx_node_t *tree) {
 		pfx_tree_aggr4(tree->right);
 		// if one of our childs is a PFXNODE_USED, do not propagate more specifics in the bitmask, other than the ones,
 		// which are directly (continous) in the sequence (J route-filter more-specific match hack)
+		// The same applies, if our childs differ: the bits not common to both would be reported by the child itself
+		// and, being the longer match, would hide our prefix-length-range from everything below that child
 		if (tree->ip.addrtype==v4) {
 			pfx_ipaddr_t tmpaddr;
 			tmpaddr.addrtype = v4;
@@ -345,9 +347,9 @@ fprintf(stderr, "\n");
 					//fprintf(stderr, "%d:%s\n", i, (tmpaddr.addr.v4 & pfx_v4bits[i].addr.v4)?"1":0);
 				}
 				// hit first 0 or end, so we are done
-			} else {
-				//fprintf(stderr, "left or right is not used or not available\n");
-				tree->am.addr.v4 |= ((tree->left?tree->left->am.addr.v4:0) & (tree->right?tree->right->am.addr.v4:0));
+			} else if (tree->left && tree->right && tree->left->am.addr.v4 == tree->right->am.addr.v4) {
+				//fprintf(stderr, "left and right are not used, but have the same more specifics\n");
+				tree->am.addr.v4 |= tmpaddr.addr.v4;
 			}
 #ifdef DEBUG
 { char str[180]; pfx_addr2str(tree->ip, str, 180);
@@ -374,9 +376,10 @@ fprintf(stderr, "\n");
 					tree->am.addr.v6.l |= pfx_v6bits[i].addr.v6.l;
 				}
 				// hit first 0 or the end
-			} else {
-				tree->am.addr.v6.h |= ((tree->left?tree->left->am.addr.v6.h:0)&(tree->right?tree->right->am.addr.v6.h:0));
-				tree->am.addr.v6.l |= ((tree->left?tree->left->am.addr.v6.l:0)&(tree->right?tree->right->am.addr.v6.l:0));
+			} else if (tree->left && tree->right &&
+			           tree->left->am.addr.v6.h == tree->right->am.addr.v6.h && tree->left->am.addr.v6.l == tree->right->am.addr.v6.l) {
+				tree->am.addr.v6.h |= tmpaddr.addr.v6.h;
+				tree->am.addr.v6.l |= tmpaddr.addr.v6.l;
 			}
 		}
 	}
