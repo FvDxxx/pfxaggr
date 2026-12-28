@@ -109,6 +109,8 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 	if (*sptr==':') { // seeing a : we consider this as an IPv6 address in any case
 		// cut of temporary "junk" at the end
 		struct sockaddr_in6 sa;
+		pfx_v4addr_t v4part = 0;
+		char *v4str;
 
 		while (*sptr && (*sptr == ':' || *sptr == '.' || (*sptr>='0'&&*sptr<='9') || (*sptr>='a'&&*sptr<='f') || (*sptr>='A'&&*sptr<='F'))) {
 			sptr++;
@@ -121,6 +123,15 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 		}
 		savedchar = *sptr;
 		*sptr = 0;
+		// an IPv4 address at the end (::ffff:192.0.2.1) is up to us, inet_pton might not like leading zeros
+		v4str = strrchr(str, ':')+1;
+		if (strchr(v4str, '.')) {
+			if (pfx_parsev4(v4str, &v4part) != 4) {
+				free(str);
+				return 0;
+			}
+			memcpy(v4str, "0:0", 4); // fits, 4 parts are longer
+		}
 //fprintf(stderr, "calling inet_pton with %s\n", str);
 		retval = inet_pton(AF_INET6, str, &(sa.sin6_addr));
 		addr->addrtype  = v6;
@@ -141,7 +152,8 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 			(( (unsigned long long)(sa.sin6_addr.s6_addr[12])) <<24) +
 			(( (unsigned long long)(sa.sin6_addr.s6_addr[13])) <<16) +
 			(( (unsigned long long)(sa.sin6_addr.s6_addr[14])) <<8 ) +
-			(( (unsigned long long)(sa.sin6_addr.s6_addr[15])) <<0);
+			(( (unsigned long long)(sa.sin6_addr.s6_addr[15])) <<0) +
+			v4part;
 	} else { 
 		// either it's just a number or we've seen the end or a dot ... IPv4 ...
 		// ok, we do not allow by this octal or hex stype IPv4 address presentation
