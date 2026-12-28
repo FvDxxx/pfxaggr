@@ -61,6 +61,37 @@ static int pfx_parsemask(const char *s, long maxmask, unsigned char *mask) {
 	return 1;
 }
 
+// parse a dotted IPv4 address with 1-4 parts, missing parts at the end are 0 (10.5 => 10.5.0.0)
+// parts are always decimal: 010 is 10, not 8 as with inet_aton
+// returns the number of parts or 0, if it's not a valid address
+static int pfx_parsev4(const char *s, pfx_v4addr_t *v4addr) {
+	pfx_v4addr_t a = 0;
+	int parts;
+
+	for (parts=1; parts<=4; parts++) {
+		unsigned int v = 0;
+
+		if (*s < '0' || *s > '9') {
+			return 0;
+		}
+		while (*s >= '0' && *s <= '9') {
+			v = v*10 + (*s++ - '0');
+			if (v > 255) {
+				return 0;
+			}
+		}
+		a = (a<<8) | v;
+		if (!*s) {
+			*v4addr = a<<(8*(4-parts));
+			return parts;
+		}
+		if (*s++ != '.') {
+			return 0;
+		}
+	}
+	return 0; // more than 4 parts
+}
+
 int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 	char *sptr;
 	char *str;
@@ -114,7 +145,7 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 	} else { 
 		// either it's just a number or we've seen the end or a dot ... IPv4 ...
 		// ok, we do not allow by this octal or hex stype IPv4 address presentation
-		struct sockaddr_in sa;
+		int parts;
 		while (*sptr && (*sptr == '.' || (*sptr>='0'&&*sptr<='9'))) {
 			sptr++;
 		}
@@ -126,12 +157,11 @@ int pfx_str2addr(pfx_ipaddr_t *addr, unsigned char *mask, char* strarg) {
 		}
 		savedchar = *sptr;
 		*sptr = 0;
-		// Yes, inet_aton is depreciated, because it's limited to v4; but
-		// unlike inet_pton it can parse 10 or 10.5 as valid IPv4 addr
-//fprintf(stderr, "calling inet_aton with %s\n", str);
-		retval = inet_aton(str, &(sa.sin_addr));
+		// 10/8 is ok, but without a prefix length we want to see all 4 parts;
+		// just 10 or 10.5 might be anything
+		parts = pfx_parsev4(str, &(addr->addr.v4));
+		retval = (parts==4 || (parts && savedchar=='/'));
 		addr->addrtype = v4;
-		addr->addr.v4  = ntohl(sa.sin_addr.s_addr); // (byte<<24 overflowed int for bytes >= 128)
 	}
 	*sptr = savedchar;
 	free(str);
