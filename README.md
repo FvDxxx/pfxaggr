@@ -12,6 +12,8 @@ DESCRIPTION
 
 pfxaggr reads from STDIN prefixes in CIDR notation (v4 & v6) and outputs them sorted / aggregated / in another notation to STDOUT. 
 
+IPv4 prefixes can be shortened, missing parts are 0: `10/8` is `10.0.0.0/8` and `192.168/16` is `192.168.0.0/16`. Without a prefix length all four parts are needed and `/32` is assumed. Leading zeros are ignored, numbers are never octal: `192.168.001.010` is `192.168.1.10`.
+
 
 INSTALLATION
 ------------
